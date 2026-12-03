@@ -662,3 +662,39 @@ input:valid {
     white-space: nowrap;
     border: 0;
 }
+body {
+margin: 0;
+background-color: var(--bg-app);
+background-image:
+radial-gradient(ellipse 80% 50% at 15% -10%, rgba(124, 58, 237, 0.22), transparent),
+radial-gradient(ellipse 60% 45% at 88% 5%, rgba(16, 185, 129, 0.12), transparent),
+linear-gradient(rgba(255, 255, 255, 0.02) 1px, transparent 1px),
+linear-gradient(90deg, rgba(255, 255, 255, 0.02) 1px, transparent 1px);
+background-size: 100% 100%, 100% 100%, 40px 40px, 40px 40px;
+color: var(--text-primary);
+min-height: 100vh;
+line-height: 1.55;
+-webkit-font-smoothing: antialiased;
+}
+
+#app {
+max-width: 1160px;
+margin: 0 auto;
+padding: 1.25rem 1.25rem 4rem;
+}
+
+h1, h2, h3, h4 {
+font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+letter-spacing: -0.025em;
+color: #ffffff;
+}
+
+:focus-visible {
+outline: 2px solid #a78bfa;
+outline-offset: 2px;
+}
+
+::selection {
+background: rgba(124, 58, 237, 0.45);
+color: #ffffff;
+}

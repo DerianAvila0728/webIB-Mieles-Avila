@@ -1,9 +1,7 @@
-export type EstadoSuscripcion = 'Pendiente' | 'Activa' | 'Vencida';
-
 export interface Usuario {
   id: number;
   nombre: string;
-  rol: string;
+  rol: 'admin' | 'cliente' | string;
 }
 
 export interface Plan {
@@ -14,22 +12,22 @@ export interface Plan {
 
 export interface Suscripcion {
   id: number;
-  usuario_id: number; // Relación con Usuario
-  plan_id: number;    // Relación con Plan
-  estado: EstadoSuscripcion;
+  usuario_id: number;
+  plan_id: number;
+  estado: 'Pendiente' | 'Activa' | 'Vencida' | 'Pagada';
   fin: string;
 }
 
 export interface Pago {
   id: number;
-  suscripcion_id: number; // Relación con Suscripción
+  suscripcion_id: number;
   monto: number;
-  foto_url: string;
+  foto_url?: string;
 }
 
 export interface Asistencia {
   id: number;
-  suscripcion_id: number; // Relación con Suscripción
+  suscripcion_id: number;
   ingreso: string;
   nota: string;
 }

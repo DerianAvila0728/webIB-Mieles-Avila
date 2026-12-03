@@ -1,13 +1,17 @@
 <script lang="ts">
   import { supabase } from '../lib/supabase';
   import { sesionState, invalidarSesionVencida } from '../lib/sesion.svelte';
+  import PagoSuscripcion from './PagoSuscripcion.svelte';
+  import type { CuponActivo } from '../cupon';
   import type { Suscripcion, Pago, Asistencia, Usuario, Plan } from '../tipos';
 
   let {
     suscripcion = null,
+    cupon = null,
     alActualizar = async () => {}
   }: {
     suscripcion: Suscripcion | null;
+    cupon?: CuponActivo | null;
     alActualizar?: () => Promise<void>;
   } = $props();
 
@@ -134,6 +138,15 @@
       <span class="badge estado-{suscripcion.estado.toLowerCase()}">{suscripcion.estado}</span>
     </p>
 
+    {#if suscripcion.estado === 'Pendiente' && planAsociado}
+      <PagoSuscripcion
+        {suscripcion}
+        monto={planAsociado.precio}
+        {cupon}
+        alPagar={alActualizar}
+      />
+    {/if}
+
     {#if mensajeAviso}
       <p role="status" class="aviso-estado">{mensajeAviso}</p>
     {/if}
@@ -214,6 +227,7 @@
   }
   .estado-activa { background: #14532d; color: #86efac; }
   .estado-pendiente { background: #78350f; color: #fde68a; }
+  .estado-pagada { background: #1e3a8a; color: #93c5fd; }
   .estado-vencida { background: #7f1d1d; color: #fca5a5; }
   .aviso-estado {
     background: #27272a;
