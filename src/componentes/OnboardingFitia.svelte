@@ -30,6 +30,7 @@
   let email = $state('');
   let password = $state('');
   let nombre = $state('');
+  let nombreCliente = $state('');
   let correoAutenticado = $state('');
   let errorAuth = $state('');
   let cargandoAuth = $state(false);
@@ -86,6 +87,9 @@
     const { data: userData } = await supabase.auth.getUser();
     if (userData?.user) {
       correoAutenticado = userData.user.email || '';
+      const metaNombre = userData.user.user_metadata?.nombre;
+      if (metaNombre && !nombreCliente) nombreCliente = metaNombre;
+
       try {
         const propuesta = await pedirPropuesta({ text: resumenUsuario });
         rutinaIA = propuesta.rutina;
@@ -131,11 +135,14 @@
           return;
         }
         correoAutenticado = data.user?.email || email.trim();
+        const metaNombre = data.user?.user_metadata?.nombre;
+        if (metaNombre) nombreCliente = metaNombre;
       } else {
+        const nombreLimpio = nombre.trim() || 'Cliente Fit';
         const { data, error } = await supabase.auth.signUp({
           email: email.trim(),
           password,
-          options: { data: { nombre: nombre.trim() || 'Socio Fit' } },
+          options: { data: { nombre: nombreLimpio } },
         });
         if (error) {
           errorAuth = error.message;
@@ -143,6 +150,7 @@
           return;
         }
         correoAutenticado = data.user?.email || email.trim();
+        nombreCliente = nombreLimpio;
       }
 
       await verificarSesion();
@@ -165,16 +173,35 @@
     }
   }
 
-  async function obtenerUsuarioIdNumerico(correo?: string): Promise<number> {
+  async function registrarOObtenerClienteId(nombreCompleto: string, correo?: string): Promise<number> {
     if (correo) {
       const { data: usuarioRow } = await supabase
         .from('usuarios')
-        .select('id')
+        .select('id, nombre')
         .eq('email', correo)
         .maybeSingle();
 
       if (usuarioRow?.id && typeof usuarioRow.id === 'number') {
+        if (nombreCompleto && usuarioRow.nombre !== nombreCompleto) {
+          await supabase
+            .from('usuarios')
+            .update({ nombre: nombreCompleto })
+            .eq('id', usuarioRow.id);
+        }
         return usuarioRow.id;
+      }
+
+      const { data: nuevoUsuario } = await supabase
+        .from('usuarios')
+        .insert({
+          nombre: nombreCompleto,
+          email: correo,
+        })
+        .select('id')
+        .maybeSingle();
+
+      if (nuevoUsuario?.id && typeof nuevoUsuario.id === 'number') {
+        return nuevoUsuario.id;
       }
     }
 
@@ -192,8 +219,26 @@
     return 1;
   }
 
+  function guardarClienteEnCache(subId: number, nombreCompleto: string, correo: string) {
+    try {
+      const raw = localStorage.getItem('gym.clientes_suscripciones');
+      const mapa = raw ? JSON.parse(raw) : {};
+      mapa[String(subId)] = { nombre: nombreCompleto, email: correo };
+      localStorage.setItem('gym.clientes_suscripciones', JSON.stringify(mapa));
+    } catch {
+      // Ignora si storage está lleno
+    }
+  }
+
   async function confirmarSuscripcionInicial() {
     errorPlan = '';
+
+    const clienteLimpio = nombreCliente.trim();
+    if (clienteLimpio.length < 3) {
+      errorPlan = 'Por favor ingresa el nombre y apellidos del cliente que hace la suscripción.';
+      return;
+    }
+
     guardandoSuscripcion = true;
 
     try {
@@ -207,24 +252,33 @@
         return;
       }
 
-      const usuarioIdEntero = await obtenerUsuarioIdNumerico(user.email);
+      const correoFinal = user.email || correoAutenticado;
+      const usuarioIdEntero = await registrarOObtenerClienteId(clienteLimpio, correoFinal);
       const hoy = new Date();
 
       if (modalidadSuscripcion === 'prueba3dias') {
         const finPrueba = new Date(hoy.getTime() + 3 * 86400000).toISOString().split('T')[0];
         const planBase = planes[0]?.id ?? 1;
 
-        const { error } = await supabase.from('suscripciones').insert({
-          usuario_id: usuarioIdEntero,
-          plan_id: planBase,
-          fin: finPrueba,
-          estado: 'Activa',
-        });
+        const { data: subPrueba, error } = await supabase
+          .from('suscripciones')
+          .insert({
+            usuario_id: usuarioIdEntero,
+            plan_id: planBase,
+            fin: finPrueba,
+            estado: 'Activa',
+          })
+          .select()
+          .single();
 
         if (error) {
           errorPlan = 'No se pudo activar la prueba gratuita: ' + error.message;
           guardandoSuscripcion = false;
           return;
+        }
+
+        if (subPrueba?.id) {
+          guardarClienteEnCache(subPrueba.id, clienteLimpio, correoFinal);
         }
 
         localStorage.setItem('gym.onboarding_completado', 'true');
@@ -252,6 +306,7 @@
           return;
         }
 
+        guardarClienteEnCache(subInsertada.id, clienteLimpio, correoFinal);
         suscripcionCreada = subInsertada as Suscripcion;
         planElegidoObj = planObj;
         paso = 4;
@@ -363,7 +418,7 @@
 
         {#if modoAuth === 'registro'}
           <label>
-            <span>Nombre completo</span>
+            <span>Nombre y apellidos del cliente</span>
             <input type="text" placeholder="Ej. Derian Ávila" bind:value={nombre} required />
           </label>
         {/if}
@@ -394,7 +449,7 @@
             <span class="lbl-nivel">SESIÓN ACTIVA · NIVEL {nivelDetectado.toUpperCase()}</span>
             <h2>Elige tu suscripción</h2>
           </div>
-          <span class="user-pill">{correoAutenticado || sesionState.correo || 'Socio conectado'}</span>
+          <span class="user-pill">{correoAutenticado || sesionState.correo || 'Cliente conectado'}</span>
         </div>
 
         <p class="rutina-texto"><strong>Rutina IA asignada:</strong> {rutinaIA}</p>
@@ -412,6 +467,17 @@
       {#if errorPlan}
         <p class="alerta-err">{errorPlan}</p>
       {/if}
+
+      <div class="campo-titular-sub">
+        <label for="titular-sub">Nombre y apellidos del cliente *</label>
+        <input
+          id="titular-sub"
+          type="text"
+          placeholder="Ej. Jostin Mieles / Derian Ávila"
+          bind:value={nombreCliente}
+          required
+        />
+      </div>
 
       <div class="opciones-suscripcion">
         <button
@@ -479,10 +545,9 @@
         <span class="lbl-nivel">PASO FINAL · ACTIVACIÓN DE MEMBRESÍA</span>
         <h2>Completa tu pago para entrar</h2>
         <p class="rutina-texto">
-          Suscripción <strong>#{suscripcionCreada.id}</strong> · Plan #{suscripcionCreada.plan_id} (${planElegidoObj?.precio ?? 29.99} por {planElegidoObj?.dias ?? 30} días)
+          Cliente: <strong>{nombreCliente}</strong> · Suscripción <strong>#{suscripcionCreada.id}</strong> · Plan #{suscripcionCreada.plan_id} (${planElegidoObj?.precio ?? 29.99})
         </p>
       </div>
-
 
       <PagoSuscripcion
         suscripcion={suscripcionCreada}
@@ -490,7 +555,6 @@
         {cupon}
         alPagar={alCompletarPagoInicial}
       />
-
 
       <button type="button" class="btn-secundario-skip" onclick={alCompletarPagoInicial}>
         Omitir pago por ahora y entrar con suscripción Pendiente →
@@ -550,11 +614,16 @@
     gap: 1rem;
     margin-bottom: 1.5rem;
   }
-  .pregunta-bloque {
+  .pregunta-bloque,
+  .campo-titular-sub {
     display: grid;
     gap: 0.4rem;
   }
-  .pregunta-bloque label {
+  .campo-titular-sub {
+    margin-bottom: 1.15rem;
+  }
+  .pregunta-bloque label,
+  .campo-titular-sub label {
     font-size: 0.9rem;
     font-weight: 700;
     color: #e2e8f0;
