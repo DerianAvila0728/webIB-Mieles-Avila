@@ -394,7 +394,7 @@
             <span class="lbl-nivel">SESIÓN ACTIVA · NIVEL {nivelDetectado.toUpperCase()}</span>
             <h2>Elige tu suscripción</h2>
           </div>
-          <span class="user-pill">{correoAutenticado || sesionState.usuario?.email || 'Socio conectado'}</span>
+          <span class="user-pill">{correoAutenticado || sesionState.correo || 'Socio conectado'}</span>
         </div>
 
         <p class="rutina-texto"><strong>Rutina IA asignada:</strong> {rutinaIA}</p>
@@ -483,12 +483,14 @@
         </p>
       </div>
 
+
       <PagoSuscripcion
         suscripcion={suscripcionCreada}
-        plan={planElegidoObj}
+        monto={planElegidoObj?.precio ?? 29.99}
         {cupon}
-        alCompletarPago={alCompletarPagoInicial}
+        alPagar={alCompletarPagoInicial}
       />
+
 
       <button type="button" class="btn-secundario-skip" onclick={alCompletarPagoInicial}>
         Omitir pago por ahora y entrar con suscripción Pendiente →

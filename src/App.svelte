@@ -213,8 +213,8 @@
       <!-- Apartado de Cuenta en la parte superior -->
       <div class="cuenta-top">
         {#if sesionState.autenticado}
-          <span class="correo-usuario" title={sesionState.usuario?.email}>
-            {sesionState.usuario?.email}
+          <span class="correo-usuario" title={sesionState.correo}>
+            {sesionState.correo}
           </span>
           <button type="button" class="btn-cerrar-sesion" onclick={cerrarSesionYCambiarCuenta}>
             Cerrar sesión / Cambiar cuenta

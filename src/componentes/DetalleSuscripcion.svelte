@@ -177,8 +177,8 @@
         <li>
           Monto: ${p.monto}
           {#if p.foto_url}
-            <br /><small>Comprobante: {p.foto_url}</small>
-          {/if}
+            <br /><small>Referencia de pago: {p.foto_url}</small>
+          {/if} 
         </li>
       {:else}
         <li>No hay pagos registrados para esta suscripción.</li>

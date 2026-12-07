@@ -1,44 +1,36 @@
-const URL_MODULO = import.meta.env.VITE_MODULO_PAGO_URL as string | undefined;
-const ESPERA_MS = 8000;
 
-let promesaCarga: Promise<void> | null = null;
+let cargaModuloPago: Promise<void> | null = null;
 
-export function cargarModuloPago(): Promise<void> {
+export async function cargarModuloPago(): Promise<void> {
+  if (typeof window === 'undefined' || !window.customElements) {
+    throw new Error(
+      'El módulo de pago necesita ejecutarse en el navegador.'
+    );
+  }
+
+  // Si ya está registrado, no volver a cargarlo.
   if (customElements.get('modulo-pago')) {
-    return Promise.resolve();
+    return;
   }
 
-  if (!URL_MODULO) {
-    return Promise.reject(new Error('Falta configurar VITE_MODULO_PAGO_URL.'));
+  // Evitar cargas simultáneas.
+  if (!cargaModuloPago) {
+    cargaModuloPago = import('../modulo-pago/src/modulo-pago')
+      .then(() => {
+        const componente = customElements.get('modulo-pago');
+
+        if (!componente) {
+          throw new Error(
+            'El archivo se cargó, pero no registró el componente modulo-pago.'
+          );
+        }
+      })
+      .catch((error) => {
+        cargaModuloPago = null;
+        console.error('Error al importar el módulo de pago:', error);
+        throw error;
+      });
   }
 
-  if (promesaCarga) {
-    return promesaCarga;
-  }
-
-  promesaCarga = new Promise<void>((listo, falla) => {
-    const script = document.createElement('script');
-    script.type = 'module';
-    script.src = URL_MODULO;
-
-    const reloj = setTimeout(() => {
-      promesaCarga = null;
-      falla(new Error('No respondió ' + URL_MODULO));
-    }, ESPERA_MS);
-
-    script.onerror = () => {
-      clearTimeout(reloj);
-      promesaCarga = null;
-      falla(new Error('No cargó ' + URL_MODULO));
-    };
-
-    customElements.whenDefined('modulo-pago').then(() => {
-      clearTimeout(reloj);
-      listo();
-    });
-
-    document.head.append(script);
-  });
-
-  return promesaCarga;
+  await cargaModuloPago;
 }
