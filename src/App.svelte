@@ -117,6 +117,16 @@
     }
   }
 
+  async function alCerrarSesion() {
+    try {
+      await supabase.auth.signOut();
+      await verificarSesion();
+    } catch {
+      // Ignora si no hay sesión activa
+    }
+    window.location.hash = '#/registro';
+  }
+
   function seleccionarFiltroRapido(estado: string) {
     filtroEstado = estado;
   }
@@ -163,12 +173,25 @@
       Planes
     </a>
     <a href="#/registro" class:activo={rutaHash === '#/registro'}>
-      Registro y Acceso
+      {sesionState.autenticado ? 'Registro y Acceso' : 'Iniciar Sesión / Registro'}
     </a>
     <a href="#/privacidad" class:activo={rutaHash === '#/privacidad'}>
       Privacidad
     </a>
   </nav>
+
+  <div class="sesion-box">
+    {#if sesionState.autenticado}
+      <span class="correo-activo" title={sesionState.correo || ''}>
+        {sesionState.correo || 'Sesión activa'}
+      </span>
+      <button type="button" class="btn-cerrar-sesion" onclick={alCerrarSesion}>
+        Cerrar sesión
+      </button>
+    {:else}
+      <a href="#/registro" class="btn-login-top">Iniciar sesión</a>
+    {/if}
+  </div>
 </header>
 
 {#if pendientesGlobales > 0}
@@ -185,7 +208,7 @@
   <p class="banner banner-info">{sesionState.aviso}</p>
 {:else if !sesionState.cargando && !sesionState.autenticado}
   <p class="banner banner-info">
-    Bienvenido al portal del gimnasio. Inicia sesión o crea una cuenta en <strong>Registro y Acceso</strong> para gestionar suscripciones.
+    Bienvenido al portal del gimnasio. Haz clic en <strong>Iniciar sesión</strong> o ve a <strong>Registro y Acceso</strong> para gestionar suscripciones.
   </p>
 {/if}
 
@@ -421,6 +444,47 @@
     background: rgba(124, 58, 237, 0.28);
     color: #e9d5ff;
     border: 1px solid rgba(139, 92, 246, 0.45);
+  }
+  .sesion-box {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+  }
+  .correo-activo {
+    font-size: 0.78rem;
+    color: #a7f3d0;
+    background: rgba(16, 185, 129, 0.14);
+    border: 1px solid rgba(16, 185, 129, 0.35);
+    padding: 0.3rem 0.7rem;
+    border-radius: 999px;
+    max-width: 185px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .btn-cerrar-sesion {
+    padding: 0.42rem 0.8rem;
+    border-radius: 9px;
+    border: 1px solid rgba(239, 68, 68, 0.45);
+    background: rgba(239, 68, 68, 0.16);
+    color: #fca5a5;
+    font-family: inherit;
+    font-size: 0.8rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background 0.15s ease;
+  }
+  .btn-cerrar-sesion:hover {
+    background: rgba(239, 68, 68, 0.3);
+  }
+  .btn-login-top {
+    padding: 0.45rem 0.9rem;
+    border-radius: 9px;
+    background: linear-gradient(135deg, #10b981, #059669);
+    color: #022c22;
+    text-decoration: none;
+    font-size: 0.82rem;
+    font-weight: 800;
   }
   .banner {
     padding: 0.75rem 1.1rem;
