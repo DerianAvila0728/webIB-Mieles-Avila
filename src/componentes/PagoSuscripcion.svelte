@@ -1,8 +1,7 @@
-
 <script lang="ts">
   import { onMount } from 'svelte';
   import { cargarModuloPago } from '../moduloPago';
-  import { sesionState, invalidarSesionVencida } from '../lib/sesion.svelte';
+  import { invalidarSesionVencida } from '../lib/sesion.svelte';
   import { supabase } from '../lib/supabase';
   import { gastarCupon, type CuponActivo } from '../cupon';
   import type { Suscripcion } from '../tipos';
@@ -20,18 +19,18 @@
   } = $props();
 
   let estadoCarga = $state<'cargando' | 'listo' | 'error'>('cargando');
+  let detalleError = $state('');
   let mensajePago = $state('');
   let errorPago = $state('');
   let procesando = $state(false);
 
   onMount(async () => {
     try {
-      // Cargar el componente independientemente del momento
-      // en que se actualice el estado global de autenticación.
       await cargarModuloPago();
       estadoCarga = 'listo';
     } catch (error) {
       console.error('Error cargando módulo de pago:', error);
+      detalleError = (error as Error)?.message || '';
       estadoCarga = 'error';
     }
   });
@@ -58,7 +57,6 @@
     let pagoId: number | null = null;
 
     try {
-      // Verificar que exista una sesión válida.
       const { data: authData, error: authError } =
         await supabase.auth.getUser();
 
@@ -67,7 +65,6 @@
         throw new Error('Tu sesión expiró. Inicia sesión nuevamente.');
       }
 
-      // Comprobar que la suscripción todavía esté pendiente.
       const { data: subActual, error: errorSub } = await supabase
         .from('suscripciones')
         .select('id, estado')
@@ -82,7 +79,6 @@
         );
       }
 
-      // Primero registrar el pago.
       const { data: pagoInsertado, error: errorPagoInsert } =
         await supabase
           .from('pagos')
@@ -102,7 +98,6 @@
 
       pagoId = pagoInsertado.id;
 
-      // Después cambiar el estado de la suscripción.
       const { data: subActualizada, error: errorActualizar } =
         await supabase
           .from('suscripciones')
@@ -113,8 +108,6 @@
           .maybeSingle();
 
       if (errorActualizar || !subActualizada) {
-        // Intentar eliminar el pago si no se pudo actualizar
-        // la suscripción, para evitar un registro inconsistente.
         await supabase
           .from('pagos')
           .delete()
@@ -128,7 +121,6 @@
         );
       }
 
-      // Consumir cupón solamente después de confirmar el registro.
       if (detail.cupon) {
         gastarCupon();
       }
@@ -138,18 +130,13 @@
         `Suscripción #${suscripcion.id}. ` +
         `Referencia: ${detail.referencia}.`;
 
-      // Actualizar el panel y las relaciones.
       await alPagar();
-
     } catch (error: any) {
       console.error('Error al confirmar pago:', error);
-
       errorPago =
         error?.message ||
         'Ocurrió un error al guardar el pago en Supabase.';
-
       mensajePago = '';
-
     } finally {
       procesando = false;
     }
@@ -161,7 +148,6 @@
     };
 
     mensajePago = '';
-
     errorPago =
       detail?.motivo ||
       'El pago fue rechazado. La suscripción continúa pendiente.';
@@ -169,18 +155,13 @@
 </script>
 
 <div class="bloque-pago">
-  {#if !sesionState.autenticado}
-    <p class="aviso-sesion">
-      Para pagar esta membresía, primero inicia sesión.
-    </p>
-
-  {:else if estadoCarga === 'cargando'}
-    <p role="status">Cargando método de pago...</p>
+  {#if estadoCarga === 'cargando'}
+    <p role="status" class="msg-cargando">Cargando método de pago...</p>
 
   {:else if estadoCarga === 'error'}
     <p role="alert" class="aviso-caido">
-      No se pudo cargar el formulario de pago.
-      Intenta actualizar la página.
+      No se pudo cargar el formulario de pago ({detalleError}).
+      Verifica que ejecutaste <code>npm install lit</code>.
     </p>
 
   {:else}
@@ -213,17 +194,17 @@
     margin: 1.25rem 0;
   }
 
+  .msg-cargando {
+    text-align: center;
+    color: #cbd5e1;
+  }
+
   .aviso-caido {
     background: #78350f;
     color: #fde68a;
     padding: 0.75rem 1rem;
     border-radius: 6px;
     font-weight: bold;
-  }
-
-  .aviso-sesion {
-    color: #d1d5db;
-    font-style: italic;
   }
 
   .msg-procesando {

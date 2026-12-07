@@ -1,4 +1,3 @@
-
 import { LitElement, html, css } from "lit";
 
 const CUPONES: Record<string, number> = {
@@ -10,6 +9,9 @@ type EstadoPago = "formulario" | "procesando" | "aprobado" | "rechazado";
 export class ModuloPago extends LitElement {
   static properties = {
     titular: { state: true },
+    numero: { state: true },
+    vencimiento: { state: true },
+    codigo: { state: true },
     errorTitular: { state: true },
     monto: { type: Number },
     pedido: { type: String },
@@ -21,6 +23,10 @@ export class ModuloPago extends LitElement {
     mensaje: { state: true },
   };
 
+  declare titular: string;
+  declare numero: string;
+  declare vencimiento: string;
+  declare codigo: string;
   declare errorTitular: string;
   declare monto: number;
   declare pedido: string;
@@ -31,15 +37,13 @@ export class ModuloPago extends LitElement {
   declare errorCodigo: string;
   declare mensaje: string;
 
-  private titular = "";
-  private numero = "";
-  private vencimiento = "";
-  private codigo = "";
-
   constructor() {
     super();
 
     this.titular = "";
+    this.numero = "";
+    this.vencimiento = "";
+    this.codigo = "";
     this.errorTitular = "";
     this.monto = 0;
     this.pedido = "";
