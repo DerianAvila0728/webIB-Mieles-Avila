@@ -10,9 +10,17 @@
     series: string;
     descansoSeg: number;
     caloriasEst: number;
-    tipoAnimacion: 'empuje' | 'tiron' | 'sentadilla' | 'hombro' | 'biceps' | 'plancha';
     consejo: string;
     pasos: string[];
+  }
+
+  interface PerfilFitness {
+    nivel: string;
+    objetivo: string;
+    diasSemana: string;
+    equipamiento: string;
+    rutinaIA: string;
+    ejerciciosRecomendados: string[];
   }
 
   const EJERCICIOS: Ejercicio[] = [
@@ -25,7 +33,6 @@
       series: '4 × 8-10 reps',
       descansoSeg: 90,
       caloriasEst: 85,
-      tipoAnimacion: 'empuje',
       consejo: 'Retrae escápulas y mantén los pies firmes en el suelo durante todo el empuje.',
       pasos: [
         'Acuéstate con los ojos alineados bajo la barra y agarre ligeramente más ancho que los hombros.',
@@ -42,7 +49,6 @@
       series: '3 × 10-12 reps',
       descansoSeg: 75,
       caloriasEst: 70,
-      tipoAnimacion: 'empuje',
       consejo: 'Inclina el banco a 30° para enfatizar el haz clavicular sin sobrecargar el hombro.',
       pasos: [
         'Ajusta el respaldo entre 30° y 45° y apoya la espalda alta.',
@@ -59,7 +65,6 @@
       series: '4 × 6-10 reps',
       descansoSeg: 90,
       caloriasEst: 95,
-      tipoAnimacion: 'tiron',
       consejo: 'Inicia el movimiento deprimiendo los hombros antes de flexionar los codos.',
       pasos: [
         'Toma la barra con agarre prono un poco más abierto que los hombros.',
@@ -76,7 +81,6 @@
       series: '3 × 12 reps / lado',
       descansoSeg: 60,
       caloriasEst: 65,
-      tipoAnimacion: 'tiron',
       consejo: 'Dirige el codo hacia la cadera en lugar de subirlo hacia el hombro.',
       pasos: [
         'Apoya una rodilla y la mano contraria sobre un banco plano manteniendo la espalda neutra.',
@@ -93,7 +97,6 @@
       series: '4 × 8 reps',
       descansoSeg: 120,
       caloriasEst: 120,
-      tipoAnimacion: 'sentadilla',
       consejo: 'Respira profundo hacia el abdomen (bracing) antes de iniciar cada bajada.',
       pasos: [
         'Coloca la barra sobre los trapecios y separa los pies al ancho de hombros.',
@@ -110,7 +113,6 @@
       series: '4 × 10 reps',
       descansoSeg: 90,
       caloriasEst: 105,
-      tipoAnimacion: 'sentadilla',
       consejo: 'Imagina que empujas una puerta hacia atrás con tus glúteos.',
       pasos: [
         'Sujeta las mancuernas frente a los muslos con rodillas semi-flexionadas.',
@@ -127,7 +129,6 @@
       series: '3 × 10-12 reps',
       descansoSeg: 75,
       caloriasEst: 68,
-      tipoAnimacion: 'hombro',
       consejo: 'Mantén los codos ligeramente adelantados respecto al plano del cuerpo.',
       pasos: [
         'Siéntate con respaldo vertical y apoya bien la zona lumbar.',
@@ -144,7 +145,6 @@
       series: '3 × 12 reps',
       descansoSeg: 60,
       caloriasEst: 55,
-      tipoAnimacion: 'biceps',
       consejo: 'Bloquea los codos pegados a los costados para evitar impulso con la espalda.',
       pasos: [
         'Sujeta las mancuernas con agarre neutro (palmas enfrentadas).',
@@ -161,7 +161,6 @@
       series: '3 × 45 seg',
       descansoSeg: 45,
       caloriasEst: 45,
-      tipoAnimacion: 'plancha',
       consejo: 'Aprieta glúteos y lleva el ombligo hacia adentro para proteger la zona lumbar.',
       pasos: [
         'Apoya los antebrazos alineados justo debajo de los hombros.',
@@ -173,13 +172,13 @@
 
   const GRUPOS = ['Todos', 'Pecho', 'Espalda', 'Piernas', 'Hombros', 'Brazos', 'Core'] as const;
 
+  let perfilIA = $state<PerfilFitness | null>(null);
+  let soloRecomendadosIA = $state(false);
   let grupoActivo = $state<(typeof GRUPOS)[number]>('Todos');
   let busqueda = $state('');
   let nivelFiltro = $state('Todos');
   let seleccionado = $state<Ejercicio | null>(EJERCICIOS[0]);
   let completados = $state<string[]>([]);
-  let recomendadosIA = $state<string[]>([]);
-  let nivelUsuario = $state('');
 
   let segundosRestantes = $state(0);
   let temporizadorActivo = $state(false);
@@ -187,24 +186,28 @@
 
   onMount(() => {
     try {
-      const raw = localStorage.getItem('gym.perfil_fitness');
-      if (raw) {
-        const perfil = JSON.parse(raw);
-        if (perfil.nivel) {
-          nivelUsuario = perfil.nivel;
-          nivelFiltro = perfil.nivel;
-        }
-        if (Array.isArray(perfil.ejerciciosRecomendados)) {
-          recomendadosIA = perfil.ejerciciosRecomendados;
+      const guardado = localStorage.getItem('gym.perfil_fitness');
+      if (guardado) {
+        perfilIA = JSON.parse(guardado) as PerfilFitness;
+        const primeroRec = EJERCICIOS.find((e) =>
+          perfilIA?.ejerciciosRecomendados?.includes(e.nombre)
+        );
+        if (primeroRec) {
+          seleccionado = primeroRec;
         }
       }
     } catch {
-      // Ignorar si no existe perfil previo
+      perfilIA = null;
     }
   });
 
+  function esRecomendadoIA(nombreEjercicio: string): boolean {
+    return Boolean(perfilIA?.ejerciciosRecomendados?.includes(nombreEjercicio));
+  }
+
   let filtrados = $derived(
     EJERCICIOS.filter((ej) => {
+      if (soloRecomendadosIA && !esRecomendadoIA(ej.nombre)) return false;
       const coincideGrupo = grupoActivo === 'Todos' || ej.musculo === grupoActivo;
       const coincideNivel = nivelFiltro === 'Todos' || ej.nivel === nivelFiltro;
       const q = busqueda.trim().toLowerCase();
@@ -252,14 +255,33 @@
 </script>
 
 <section class="fitia-wrapper" aria-labelledby="titulo-ejercicios">
+  {#if perfilIA}
+    <div class="perfil-ia-banner">
+      <div class="perfil-ia-info">
+        <span class="badge-ia-activo">★ TU PLAN IA ACTIVO · NIVEL {perfilIA.nivel.toUpperCase()}</span>
+        <h3>Objetivo: {perfilIA.objetivo} ({perfilIA.diasSemana})</h3>
+        <p>{perfilIA.rutinaIA}</p>
+      </div>
+      <div class="perfil-ia-acciones">
+        <button
+          type="button"
+          class="btn-filtro-ia"
+          class:activo={soloRecomendadosIA}
+          onclick={() => (soloRecomendadosIA = !soloRecomendadosIA)}
+        >
+          {soloRecomendadosIA ? '✓ Mostrando mi rutina IA' : '★ Ver solo mis ejercicios IA'}
+        </button>
+        <a href="#/registro" class="link-recalcular">Actualizar test IA</a>
+      </div>
+    </div>
+  {/if}
+
   <div class="fitia-header-card">
     <div>
-      <span class="eyebrow">
-        {nivelUsuario ? `RUTINA ADAPTADA · NIVEL ${nivelUsuario.toUpperCase()}` : 'ENTRENAMIENTO INTELIGENTE · BIBLIOTECA TÉCNICA'}
-      </span>
-      <h2 id="titulo-ejercicios">Guía Visual de Ejercicios y Ejecución</h2>
+      <span class="eyebrow">ENTRENAMIENTO INTELIGENTE · BIBLIOTECA TÉCNICA</span>
+      <h2 id="titulo-ejercicios">Guía de Ejercicios y Ejecución</h2>
       <p class="sub">
-        Selecciona cualquier ejercicio para ver su demostración visual animada, biomecánica y cronómetro.
+        Explora movimientos por grupo muscular, controla tus descansos y marca tu sesión del día.
       </p>
     </div>
 
@@ -309,7 +331,7 @@
     <div class="lista-ejercicios">
       {#each filtrados as ej}
         {@const hecho = completados.includes(ej.id)}
-        {@const esRecomendado = recomendadosIA.includes(ej.nombre)}
+        {@const recomendado = esRecomendadoIA(ej.nombre)}
         <article
           class="card-ejercicio"
           class:seleccionado={seleccionado?.id === ej.id}
@@ -323,8 +345,8 @@
             <div class="top-card">
               <span class="tag-musculo">{ej.musculo}</span>
               <span class="tag-nivel nivel-{ej.nivel.toLowerCase()}">{ej.nivel}</span>
-              {#if esRecomendado}
-                <span class="tag-ia">★ IA</span>
+              {#if recomendado}
+                <span class="tag-ia-rec">★ Recomendado IA</span>
               {/if}
             </div>
             <h3>{ej.nombre}</h3>
@@ -338,12 +360,13 @@
             class="btn-check"
             class:marcado={hecho}
             onclick={() => alternarCompletado(ej.id)}
+            aria-label={hecho ? 'Desmarcar ejercicio' : 'Marcar ejercicio como completado'}
           >
             {hecho ? '✓ Hecho' : '+ Marcar'}
           </button>
         </article>
       {:else}
-        <p class="vacio">No hay ejercicios con ese filtro. Prueba cambiar el nivel arriba.</p>
+        <p class="vacio">No hay ejercicios que coincidan con tu búsqueda.</p>
       {/each}
     </div>
 
@@ -355,72 +378,6 @@
         </div>
 
         <h3>{seleccionado.nombre}</h3>
-
-        <!-- DEMOSTRACIÓN VISUAL ANIMADA DE CÓMO HACER EL EJERCICIO -->
-        <div class="visor-demo" aria-label="Demostración visual de movimiento">
-          <span class="demo-badge">DEMOSTRACIÓN DE MOVIMIENTO EN VIVO</span>
-          <svg viewBox="0 0 260 150" class="svg-demo">
-            <!-- Suelo / Banco base -->
-            <line x1="20" y1="132" x2="240" y2="132" stroke="rgba(255,255,255,0.2)" stroke-width="2" />
-
-            {#if seleccionado.tipoAnimacion === 'sentadilla'}
-              <!-- Figura animada haciendo sentadilla -->
-              <g class="anim-sentadilla">
-                <circle cx="130" cy="36" r="10" fill="#a78bfa" />
-                <line x1="130" y1="48" x2="130" y2="85" stroke="#f8fafc" stroke-width="5" stroke-linecap="round" />
-                <!-- Barra sobre hombros -->
-                <line x1="90" y1="52" x2="170" y2="52" stroke="#10b981" stroke-width="4" stroke-linecap="round" />
-                <circle cx="88" cy="52" r="6" fill="#10b981" />
-                <circle cx="172" cy="52" r="6" fill="#10b981" />
-              </g>
-              <!-- Piernas -->
-              <polyline points="116,130 112,102 130,85 148,102 144,130" fill="none" stroke="#34d399" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" />
-            {:else if seleccionado.tipoAnimacion === 'empuje'}
-              <!-- Banco -->
-              <rect x="65" y="102" width="130" height="8" rx="4" fill="#475569" />
-              <line x1="85" y1="110" x2="85" y2="132" stroke="#475569" stroke-width="5" />
-              <line x1="175" y1="110" x2="175" y2="132" stroke="#475569" stroke-width="5" />
-              <!-- Cuerpo acostado -->
-              <circle cx="78" cy="92" r="9" fill="#a78bfa" />
-              <line x1="90" y1="96" x2="172" y2="96" stroke="#f8fafc" stroke-width="6" stroke-linecap="round" />
-              <!-- Barra subiendo y bajando -->
-              <g class="anim-empuje">
-                <line x1="125" y1="94" x2="125" y2="54" stroke="#34d399" stroke-width="4" />
-                <line x1="95" y1="54" x2="155" y2="54" stroke="#10b981" stroke-width="4" stroke-linecap="round" />
-                <circle cx="95" cy="54" r="6" fill="#10b981" />
-                <circle cx="155" cy="54" r="6" fill="#10b981" />
-              </g>
-            {:else if seleccionado.tipoAnimacion === 'tiron'}
-              <!-- Barra superior -->
-              <line x1="60" y1="22" x2="200" y2="22" stroke="#64748b" stroke-width="5" stroke-linecap="round" />
-              <g class="anim-tiron">
-                <circle cx="130" cy="56" r="9" fill="#a78bfa" />
-                <line x1="130" y1="67" x2="130" y2="108" stroke="#f8fafc" stroke-width="5" stroke-linecap="round" />
-                <polyline points="105,24 115,55 130,68 145,55 155,24" fill="none" stroke="#10b981" stroke-width="4" stroke-linecap="round" />
-              </g>
-            {:else if seleccionado.tipoAnimacion === 'plancha'}
-              <!-- Colchoneta -->
-              <rect x="45" y="126" width="170" height="5" rx="2" fill="#334155" />
-              <g class="anim-plancha">
-                <circle cx="72" cy="95" r="9" fill="#a78bfa" />
-                <line x1="82" y1="98" x2="188" y2="116" stroke="#10b981" stroke-width="6" stroke-linecap="round" />
-                <polyline points="85,100 85,125 102,125" fill="none" stroke="#f8fafc" stroke-width="4" stroke-linecap="round" />
-              </g>
-            {:else}
-              <!-- Press hombro / Curl bíceps -->
-              <circle cx="130" cy="38" r="10" fill="#a78bfa" />
-              <line x1="130" y1="50" x2="130" y2="105" stroke="#f8fafc" stroke-width="5" stroke-linecap="round" />
-              <line x1="130" y1="105" x2="118" y2="132" stroke="#cbd5e1" stroke-width="5" stroke-linecap="round" />
-              <line x1="130" y1="105" x2="142" y2="132" stroke="#cbd5e1" stroke-width="5" stroke-linecap="round" />
-              <g class="anim-empuje">
-                <polyline points="102,62 112,72 148,72 158,62" fill="none" stroke="#34d399" stroke-width="4" stroke-linecap="round" />
-                <circle cx="100" cy="58" r="6" fill="#10b981" />
-                <circle cx="160" cy="58" r="6" fill="#10b981" />
-              </g>
-            {/if}
-          </svg>
-          <span class="demo-hint">Mantén el ritmo controlado: 2s fase excéntrica · 1s empuje/tracción</span>
-        </div>
 
         <div class="chips-dosificacion">
           <div>
@@ -442,7 +399,7 @@
           <p>{seleccionado.consejo}</p>
         </div>
 
-        <h4>Cómo hacerlo paso a paso</h4>
+        <h4>Técnica paso a paso</h4>
         <ol class="lista-pasos">
           {#each seleccionado.pasos as paso}
             <li>{paso}</li>
@@ -481,6 +438,74 @@
   .fitia-wrapper {
     display: grid;
     gap: 1.25rem;
+  }
+  .perfil-ia-banner {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 1rem;
+    padding: 1.35rem 1.6rem;
+    border-radius: 18px;
+    background: linear-gradient(135deg, rgba(124, 58, 237, 0.2), rgba(16, 185, 129, 0.14));
+    border: 1px solid rgba(139, 92, 246, 0.45);
+  }
+  .perfil-ia-info {
+    max-width: 680px;
+  }
+  .badge-ia-activo {
+    display: inline-block;
+    font-size: 0.7rem;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    padding: 0.22rem 0.65rem;
+    border-radius: 999px;
+    background: rgba(16, 185, 129, 0.2);
+    color: #6ee7b7;
+    margin-bottom: 0.35rem;
+  }
+  .perfil-ia-info h3 {
+    margin: 0 0 0.25rem;
+    font-size: 1.15rem;
+  }
+  .perfil-ia-info p {
+    margin: 0;
+    font-size: 0.86rem;
+    color: #cbd5e1;
+  }
+  .perfil-ia-acciones {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 0.45rem;
+  }
+  .btn-filtro-ia {
+    padding: 0.55rem 0.95rem;
+    border-radius: 10px;
+    border: 1px solid rgba(16, 185, 129, 0.45);
+    background: rgba(16, 185, 129, 0.14);
+    color: #6ee7b7;
+    font-weight: 700;
+    font-size: 0.82rem;
+    cursor: pointer;
+  }
+  .btn-filtro-ia.activo {
+    background: #10b981;
+    color: #022c22;
+  }
+  .link-recalcular {
+    font-size: 0.78rem;
+    color: #c4b5fd;
+    text-decoration: underline;
+  }
+  .tag-ia-rec {
+    font-size: 0.7rem;
+    font-weight: 800;
+    padding: 0.18rem 0.55rem;
+    border-radius: 6px;
+    background: rgba(124, 58, 237, 0.28);
+    color: #e9d5ff;
+    border: 1px solid rgba(167, 139, 250, 0.4);
   }
   .fitia-header-card {
     display: flex;
@@ -562,6 +587,10 @@
     font-size: 0.82rem;
     font-weight: 600;
     cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .pill-musculo:hover {
+    background: rgba(255, 255, 255, 0.1);
   }
   .pill-musculo.activo {
     background: linear-gradient(135deg, #10b981, #059669);
@@ -586,7 +615,7 @@
   }
   .fitia-grid {
     display: grid;
-    grid-template-columns: 1.2fr 1fr;
+    grid-template-columns: 1.25fr 0.95fr;
     gap: 1.25rem;
     align-items: start;
   }
@@ -608,6 +637,11 @@
     border-radius: 14px;
     background: var(--bg-surface);
     border: 1px solid var(--border-subtle);
+    transition: border-color 0.15s ease, transform 0.15s ease;
+  }
+  .card-ejercicio:hover {
+    border-color: rgba(139, 92, 246, 0.45);
+    transform: translateY(-1px);
   }
   .card-ejercicio.seleccionado {
     border-color: #8b5cf6;
@@ -628,6 +662,7 @@
   }
   .top-card {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 0.45rem;
     margin-bottom: 0.35rem;
@@ -636,18 +671,11 @@
     font-size: 0.72rem;
     font-weight: 800;
     text-transform: uppercase;
+    letter-spacing: 0.05em;
     padding: 0.18rem 0.6rem;
     border-radius: 6px;
     background: rgba(139, 92, 246, 0.2);
     color: #ddd6fe;
-  }
-  .tag-ia {
-    font-size: 0.7rem;
-    font-weight: 800;
-    padding: 0.16rem 0.5rem;
-    border-radius: 6px;
-    background: rgba(16, 185, 129, 0.22);
-    color: #6ee7b7;
   }
   .tag-nivel {
     font-size: 0.72rem;
@@ -698,9 +726,9 @@
     background: var(--bg-surface);
     border: 1px solid rgba(139, 92, 246, 0.35);
     border-radius: 18px;
-    padding: 1.4rem;
+    padding: 1.5rem;
     display: grid;
-    gap: 0.9rem;
+    gap: 1rem;
   }
   .detalle-top {
     display: flex;
@@ -714,55 +742,7 @@
   }
   .panel-detalle h3 {
     margin: 0;
-    font-size: 1.25rem;
-  }
-  .visor-demo {
-    background: radial-gradient(circle at center, rgba(124, 58, 237, 0.18), rgba(9, 9, 14, 0.95));
-    border: 1px solid rgba(16, 185, 129, 0.35);
-    border-radius: 14px;
-    padding: 0.75rem;
-    text-align: center;
-  }
-  .demo-badge {
-    display: inline-block;
-    font-size: 0.66rem;
-    font-weight: 800;
-    letter-spacing: 0.08em;
-    color: #34d399;
-    margin-bottom: 0.35rem;
-  }
-  .svg-demo {
-    width: 100%;
-    max-height: 140px;
-    display: block;
-  }
-  .demo-hint {
-    display: block;
-    font-size: 0.74rem;
-    color: var(--text-secondary);
-    margin-top: 0.25rem;
-  }
-  @keyframes moverVertical {
-    0%, 100% { transform: translateY(0px); }
-    50% { transform: translateY(18px); }
-  }
-  @keyframes moverSubir {
-    0%, 100% { transform: translateY(0px); }
-    50% { transform: translateY(-16px); }
-  }
-  @keyframes pulsoCore {
-    0%, 100% { opacity: 1; }
-    50% { opacity: 0.75; }
-  }
-  .anim-sentadilla,
-  .anim-empuje {
-    animation: moverVertical 2.4s ease-in-out infinite;
-  }
-  .anim-tiron {
-    animation: moverSubir 2.4s ease-in-out infinite;
-  }
-  .anim-plancha {
-    animation: pulsoCore 2s ease-in-out infinite;
+    font-size: 1.28rem;
   }
   .chips-dosificacion {
     display: grid;
@@ -773,7 +753,7 @@
     background: var(--bg-elevated);
     border: 1px solid var(--border-subtle);
     border-radius: 10px;
-    padding: 0.6rem;
+    padding: 0.65rem;
     text-align: center;
   }
   .chips-dosificacion span {
@@ -782,30 +762,30 @@
     color: var(--text-secondary);
   }
   .chips-dosificacion strong {
-    font-size: 0.9rem;
+    font-size: 0.92rem;
     color: #fff;
   }
   .caja-consejo {
     background: rgba(16, 185, 129, 0.1);
     border-left: 3px solid #10b981;
-    padding: 0.7rem 0.9rem;
+    padding: 0.75rem 0.95rem;
     border-radius: 8px;
-    font-size: 0.85rem;
+    font-size: 0.86rem;
     color: #d1fae5;
   }
   .caja-consejo p {
-    margin: 0.2rem 0 0;
+    margin: 0.25rem 0 0;
   }
   .panel-detalle h4 {
     margin: 0;
-    font-size: 0.94rem;
+    font-size: 0.95rem;
   }
   .lista-pasos {
     margin: 0;
     padding-left: 1.2rem;
     display: grid;
-    gap: 0.5rem;
-    font-size: 0.86rem;
+    gap: 0.55rem;
+    font-size: 0.88rem;
     color: #cbd5e1;
   }
   .timer-card {
@@ -815,7 +795,7 @@
     gap: 0.75rem;
     background: var(--bg-elevated);
     border: 1px solid rgba(139, 92, 246, 0.35);
-    padding: 0.8rem 1rem;
+    padding: 0.85rem 1rem;
     border-radius: 12px;
   }
   .timer-titulo {
@@ -825,7 +805,7 @@
   }
   .timer-reloj {
     font-family: 'Plus Jakarta Sans', sans-serif;
-    font-size: 1.4rem;
+    font-size: 1.45rem;
     color: #a78bfa;
   }
   .btn-timer-iniciar {
